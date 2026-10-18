@@ -1,1 +1,62 @@
 @import "tailwindcss";
+
+/* ── Global Design Tokens ───────────────────────────────────────────────── */
+:root {
+  --bg-base:        #080D16;
+  --bg-surface:     #101824;
+  --bg-surface-2:   #0B111C;
+  --border:         #1E2D40;
+  --border-mid:     #263244;
+  --text-primary:   #E8EDF5;
+  --text-secondary: #9AA8BA;
+  --text-muted:     #6B7A8D;
+  --text-faint:     #4A6480;
+  --accent-cyan:    #22B8CF;
+}
+
+/* ── Base ────────────────────────────────────────────────────────────────── */
+html {
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+}
+
+/* ── Selection ───────────────────────────────────────────────────────────── */
+::selection {
+  background-color: #22B8CF33;
+  color: #E8EDF5;
+}
+
+/* ── Scrollbar ───────────────────────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-base);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-mid);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3A5070;
+}
+
+/* ── Focus ───────────────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid #22B8CF;
+  outline-offset: 2px;
+}
+
+/* ── Print utilities (used by ReportModal) ───────────────────────────────── */
+@media print {
+  nav { display: none !important; }
+  .print\:hidden { display: none !important; }
+  body { background: white; color: black; }
+}

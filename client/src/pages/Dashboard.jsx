@@ -1,15 +1,46 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
-import { 
-  FaShieldAlt, FaBug, FaExclamationTriangle, FaListAlt, 
-  FaUserShield, FaSearch, FaFish, FaKey, FaArrowRight, 
-  FaCheckCircle, FaFileDownload 
+import {
+  FaShieldAlt, FaBug, FaExclamationTriangle, FaListAlt,
+  FaSearch, FaFish, FaKey, FaArrowRight,
 } from 'react-icons/fa';
 import { useAuth } from '../context/AuthContext';
 import ReportModal from '../components/ReportModal';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+function scoreLabel(score) {
+  if (score >= 80) return { text: 'Low Risk', color: 'text-emerald-400', bg: 'bg-emerald-950/40', border: 'border-emerald-800/50' };
+  if (score >= 50) return { text: 'Moderate Risk', color: 'text-amber-400', bg: 'bg-amber-950/40', border: 'border-amber-800/50' };
+  return { text: 'High Risk', color: 'text-rose-400', bg: 'bg-rose-950/40', border: 'border-rose-800/50' };
+}
+
+function riskBadge(level) {
+  const map = {
+    Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800/50',
+    Medium: 'bg-amber-950/60 text-amber-300 border-amber-800/50',
+    High: 'bg-rose-950/60 text-rose-300 border-rose-800/50',
+    Critical: 'bg-rose-950/80 text-rose-200 border-rose-700/60',
+  };
+  return map[level] || 'bg-gray-800 text-gray-300 border-gray-700';
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+
+// ─── Main Component ──────────────────────────────────────────────────────────
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -24,12 +55,12 @@ export default function Dashboard() {
         setLoading(true);
         const [scansRes, incsRes] = await Promise.all([
           axios.get(`${API_BASE}/scans`),
-          axios.get(`${API_BASE}/incidents`)
+          axios.get(`${API_BASE}/incidents`),
         ]);
         setScans(scansRes.data || []);
         setIncidents(incsRes.data || []);
       } catch (err) {
-        console.error('Failed to load dashboard telemetry:', err);
+        console.error('Failed to load dashboard data:', err);
       } finally {
         setLoading(false);
       }
@@ -37,247 +68,261 @@ export default function Dashboard() {
     fetchDashboardData();
   }, []);
 
-  // Compute metrics
+  // ── Computed metrics ──────────────────────────────────────────────────────
   const totalScans = scans.length;
   const totalFindings = scans.reduce((acc, s) => acc + (s.findings?.length || 0), 0);
   const criticalFindings = scans.reduce((acc, s) => {
-    const crit = s.findings?.filter(f => f.severity === 'Critical' || f.severity === 'High') || [];
-    return acc + crit.length;
+    const c = s.findings?.filter(f => f.severity === 'Critical' || f.severity === 'High') || [];
+    return acc + c.length;
   }, 0);
   const openIncidents = incidents.filter(i => i.status === 'Open' || i.status === 'Investigating').length;
-
   const avgScore = totalScans > 0
     ? Math.round(scans.reduce((acc, s) => acc + (s.score || 0), 0) / totalScans)
     : 100;
 
+  const posture = scoreLabel(avgScore);
+  const lastScan = scans.length > 0
+    ? scans.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0]
+    : null;
+
+  // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Welcome & Top Status Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+    <div className="max-w-screen-xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+
+      {/* ── Page Header ─────────────────────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-cyan-400">Security Operations Center</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            <span className="text-xs text-emerald-400 font-medium">Live Telemetry</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
-            Welcome, {user?.username || 'Security Analyst'}
-          </h1>
-          <p className="text-sm text-gray-400 mt-1">
-            Real-time defensive vulnerability posture, machine learning inference logs, and incident tracking.
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-[#4A6480] mb-1">
+            Security Overview
           </p>
+          <h1 className="text-xl font-semibold text-[#E8EDF5]">
+            Welcome back, <span className="text-white font-bold">{user?.username || 'Analyst'}</span>
+          </h1>
+          {lastScan ? (
+            <p className="text-[12px] text-[#6B7A8D] mt-1">
+              Last scan: <span className="text-[#9AA8BA]">{lastScan.url}</span>
+              {' '}· {formatDate(lastScan.createdAt)} at {formatTime(lastScan.createdAt)}
+            </p>
+          ) : (
+            <p className="text-[12px] text-[#6B7A8D] mt-1">No scans recorded yet.</p>
+          )}
         </div>
 
-        {/* Quick Scan CTA */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 shrink-0">
           <Link
             to="/scanner"
-            className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-semibold rounded-xl text-xs flex items-center gap-2 shadow-lg shadow-cyan-500/20 transition-all"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-gray-950 text-[12px] font-semibold rounded transition-colors"
           >
-            <FaSearch />
-            <span>New URL Audit</span>
+            <FaSearch className="text-[11px]" />
+            Scan URL
           </Link>
           <Link
-            to="/phishing"
-            className="px-4 py-2.5 bg-purple-900/60 hover:bg-purple-800/60 border border-purple-500/40 text-purple-200 font-semibold rounded-xl text-xs flex items-center gap-2 transition-colors"
+            to="/incidents"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#101824] hover:bg-[#152032] border border-[#1E2D40] hover:border-[#263244] text-[#9AA8BA] hover:text-white text-[12px] font-medium rounded transition-colors"
           >
-            <FaFish />
-            <span>Phishing AI</span>
+            <FaExclamationTriangle className="text-[11px] text-amber-400/70" />
+            Incidents
           </Link>
         </div>
       </div>
 
-      {/* Metrics Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <MetricCard
-          icon={<FaListAlt />}
-          title="Total Scans Executed"
-          value={totalScans}
-          subtitle="Automated audits logged"
-          color="text-cyan-400"
-          bg="bg-cyan-950/20"
-          border="border-cyan-500/30"
-        />
-        <MetricCard
-          icon={<FaBug />}
-          title="Vulnerabilities Found"
-          value={totalFindings}
-          subtitle="Identified findings across targets"
-          color="text-yellow-400"
-          bg="bg-yellow-950/20"
-          border="border-yellow-500/30"
-        />
-        <MetricCard
-          icon={<FaExclamationTriangle />}
-          title="Critical & High Risks"
-          value={criticalFindings}
-          subtitle="Prioritized for immediate patch"
-          color="text-rose-400"
-          bg="bg-rose-950/20"
-          border="border-rose-500/30"
-        />
-        <MetricCard
-          icon={<FaShieldAlt />}
-          title="Average Security Score"
-          value={`${avgScore}/100`}
-          subtitle={avgScore >= 80 ? 'Low Risk Posture' : 'Remediation Needed'}
-          color={avgScore >= 80 ? 'text-emerald-400' : 'text-amber-400'}
-          bg="bg-emerald-950/20"
-          border="border-emerald-500/30"
-        />
-      </div>
+      {/* ── Metrics Row ─────────────────────────────────────────────────── */}
+      {loading ? (
+        <MetricsSkeleton />
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatCard
+            label="Total Scans"
+            value={totalScans}
+            sub="Audits logged"
+            accent="cyan"
+            icon={<FaListAlt />}
+          />
+          <StatCard
+            label="Findings"
+            value={totalFindings}
+            sub="Across all targets"
+            accent="amber"
+            icon={<FaBug />}
+          />
+          {/* Critical gets elevated visual weight */}
+          <StatCard
+            label="Critical & High"
+            value={criticalFindings}
+            sub="Needs attention"
+            accent={criticalFindings > 0 ? 'rose' : 'emerald'}
+            icon={<FaExclamationTriangle />}
+            elevated={criticalFindings > 0}
+          />
+          <StatCard
+            label="Avg. Score"
+            value={`${avgScore}/100`}
+            sub={posture.text}
+            accent={avgScore >= 80 ? 'emerald' : avgScore >= 50 ? 'amber' : 'rose'}
+            icon={<FaShieldAlt />}
+          />
+        </div>
+      )}
 
-      {/* Security Posture Breakdown & Quick Launch Tools */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        {/* Posture Meter */}
-        <div className="lg:col-span-1 bg-gray-900 border border-gray-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+      {/* ── Middle Row: Posture + Tools ──────────────────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+
+        {/* Posture Panel (2/5) */}
+        <div className="lg:col-span-2 bg-[#101824] border border-[#1E2D40] rounded-xl p-5 flex flex-col gap-5">
           <div>
-            <h3 className="text-base font-bold text-white mb-1">Defense Posture Index</h3>
-            <p className="text-xs text-gray-400">Aggregated posture across all scanned targets</p>
+            <h2 className="text-[13px] font-semibold text-[#E8EDF5] mb-0.5">Defense Posture</h2>
+            <p className="text-[11px] text-[#6B7A8D]">Average score across {totalScans} scanned target{totalScans !== 1 ? 's' : ''}</p>
+          </div>
 
-            <div className="my-8 text-center">
-              <div className="relative inline-flex items-center justify-center">
-                <div className={`w-36 h-36 rounded-full border-8 ${
-                  avgScore >= 80 ? 'border-emerald-500' : avgScore >= 50 ? 'border-amber-500' : 'border-rose-500'
-                } flex flex-col items-center justify-center shadow-lg shadow-cyan-500/10`}>
-                  <span className="text-4xl font-extrabold text-white">{avgScore}</span>
-                  <span className="text-[10px] text-gray-400 uppercase tracking-widest font-semibold">out of 100</span>
-                </div>
-              </div>
+          {/* Score bar */}
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between">
+              <span className="text-4xl font-bold text-[#E8EDF5]">{avgScore}</span>
+              <span className="text-[11px] text-[#6B7A8D]">/ 100</span>
+            </div>
+            {/* Track */}
+            <div className="h-1.5 w-full bg-[#0B111C] rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ${
+                  avgScore >= 80 ? 'bg-emerald-500' :
+                  avgScore >= 50 ? 'bg-amber-500' : 'bg-rose-500'
+                }`}
+                style={{ width: `${avgScore}%` }}
+              />
+            </div>
+            <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold border ${posture.bg} ${posture.border} ${posture.color}`}>
+              {posture.text}
             </div>
           </div>
 
-          <div className="p-3 bg-gray-950 rounded-xl border border-gray-800 text-xs text-gray-300 space-y-1.5">
-            <div className="flex justify-between">
-              <span className="text-gray-400">Open Incidents:</span>
-              <span className="font-semibold text-amber-400">{openIncidents} Active</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-400">HTTPS Enforcement:</span>
-              <span className="font-semibold text-emerald-400">Active</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-400">ML Phishing Engine:</span>
-              <span className="font-semibold text-cyan-400">Connected</span>
-            </div>
+          {/* Score legend */}
+          <div className="text-[11px] text-[#6B7A8D] space-y-0.5">
+            <p>Score reflects header security, TLS config, and HTTP policy checks performed on scanned URLs.</p>
+          </div>
+
+          {/* Operational status */}
+          <div className="border-t border-[#1E2D40] pt-4 space-y-2.5">
+            <StatusRow label="Open Incidents" value={openIncidents > 0 ? `${openIncidents} open` : 'None'} color={openIncidents > 0 ? 'amber' : 'emerald'} />
+            <StatusRow label="Scans in history" value={totalScans > 0 ? `${totalScans} recorded` : 'None'} color="cyan" />
+            <StatusRow label="Critical findings" value={criticalFindings > 0 ? `${criticalFindings} items` : 'None'} color={criticalFindings > 0 ? 'rose' : 'emerald'} />
           </div>
         </div>
 
-        {/* Quick Launchpad */}
-        <div className="lg:col-span-2 bg-gray-900 border border-gray-800 rounded-2xl p-6 shadow-xl">
-          <h3 className="text-base font-bold text-white mb-1">Cyber Security Tool Modules</h3>
-          <p className="text-xs text-gray-400 mb-6">Access integrated threat detection and auditing components</p>
+        {/* Tool Modules (3/5) */}
+        <div className="lg:col-span-3 bg-[#101824] border border-[#1E2D40] rounded-xl p-5 flex flex-col">
+          <div className="mb-4">
+            <h2 className="text-[13px] font-semibold text-[#E8EDF5] mb-0.5">Security Tools</h2>
+            <p className="text-[11px] text-[#6B7A8D]">Threat detection and analysis modules</p>
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Link
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1">
+            <ToolCard
               to="/scanner"
-              className="p-4 bg-gray-950 rounded-xl border border-gray-800 hover:border-cyan-500/50 transition-all group flex items-start gap-4"
-            >
-              <div className="p-3 rounded-lg bg-cyan-950/80 border border-cyan-500/30 text-cyan-400 text-lg group-hover:scale-110 transition-transform">
-                <FaSearch />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-white group-hover:text-cyan-400 transition-colors">URL Security Scanner</h4>
-                <p className="text-xs text-gray-400 mt-1">Audit TLS certificates & HTTP defensive headers (HSTS, CSP, X-Frame).</p>
-              </div>
-            </Link>
-
-            <Link
+              icon={<FaSearch />}
+              title="URL Security Scanner"
+              desc="Audit TLS, HSTS, CSP, X-Frame-Options, and response headers."
+              iconColor="text-cyan-400"
+              iconBg="bg-cyan-950/50"
+            />
+            <ToolCard
               to="/phishing"
-              className="p-4 bg-gray-950 rounded-xl border border-gray-800 hover:border-purple-500/50 transition-all group flex items-start gap-4"
-            >
-              <div className="p-3 rounded-lg bg-purple-950/80 border border-purple-500/30 text-purple-400 text-lg group-hover:scale-110 transition-transform">
-                <FaFish />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-white group-hover:text-purple-400 transition-colors">Phishing AI Classifier</h4>
-                <p className="text-xs text-gray-400 mt-1">Random Forest inference on lexical URL parameters & trigger words.</p>
-              </div>
-            </Link>
-
-            <Link
+              icon={<FaFish />}
+              title="Phishing AI Classifier"
+              desc="Random Forest inference on URL lexical features and patterns."
+              iconColor="text-violet-400"
+              iconBg="bg-violet-950/50"
+            />
+            <ToolCard
               to="/password-checker"
-              className="p-4 bg-gray-950 rounded-xl border border-gray-800 hover:border-emerald-500/50 transition-all group flex items-start gap-4"
-            >
-              <div className="p-3 rounded-lg bg-emerald-950/80 border border-emerald-500/30 text-emerald-400 text-lg group-hover:scale-110 transition-transform">
-                <FaKey />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-white group-hover:text-emerald-400 transition-colors">Password Entropy Tester</h4>
-                <p className="text-xs text-gray-400 mt-1">Zero-knowledge client-side strength & dictionary vulnerability check.</p>
-              </div>
-            </Link>
-
-            <Link
+              icon={<FaKey />}
+              title="Password Strength Tester"
+              desc="Client-side entropy analysis and dictionary vulnerability check."
+              iconColor="text-emerald-400"
+              iconBg="bg-emerald-950/50"
+            />
+            <ToolCard
               to="/incidents"
-              className="p-4 bg-gray-950 rounded-xl border border-gray-800 hover:border-amber-500/50 transition-all group flex items-start gap-4"
-            >
-              <div className="p-3 rounded-lg bg-amber-950/80 border border-amber-500/30 text-amber-400 text-lg group-hover:scale-110 transition-transform">
-                <FaExclamationTriangle />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-white group-hover:text-amber-400 transition-colors">Incident Tracker</h4>
-                <p className="text-xs text-gray-400 mt-1">Log, triage, and update security incident resolution lifecycles.</p>
-              </div>
-            </Link>
+              icon={<FaExclamationTriangle />}
+              title="Incident Tracker"
+              desc="Log, triage, and resolve security incidents through their lifecycle."
+              iconColor="text-amber-400"
+              iconBg="bg-amber-950/50"
+              badge={openIncidents > 0 ? `${openIncidents} open` : null}
+            />
           </div>
         </div>
       </div>
 
-      {/* Recent Scans Table */}
-      <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6 shadow-xl mb-8">
-        <div className="flex items-center justify-between mb-4">
+      {/* ── Recent Scans ─────────────────────────────────────────────────── */}
+      <div className="bg-[#101824] border border-[#1E2D40] rounded-xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#1E2D40]">
           <div>
-            <h3 className="text-base font-bold text-white">Recent Security Audits</h3>
-            <p className="text-xs text-gray-400">Latest endpoint evaluations and generated findings</p>
+            <h2 className="text-[13px] font-semibold text-[#E8EDF5]">Recent Scans</h2>
+            <p className="text-[11px] text-[#6B7A8D]">Last {Math.min(scans.length, 5)} of {scans.length} recorded audits</p>
           </div>
-          <Link to="/history" className="text-xs text-cyan-400 hover:underline flex items-center gap-1 font-medium">
-            <span>View All Scans</span>
-            <FaArrowRight className="text-[10px]" />
-          </Link>
+          {scans.length > 0 && (
+            <Link to="/history" className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-medium transition-colors">
+              View all <FaArrowRight className="text-[9px]" />
+            </Link>
+          )}
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-gray-400 text-xs">Loading recent scans...</div>
+          <TableSkeleton />
         ) : scans.length === 0 ? (
-          <div className="p-8 text-center text-gray-500 text-xs">
-            No scans recorded yet. Enter a target URL in the URL Scanner to initiate audits.
-          </div>
+          <EmptyState
+            icon={<FaSearch className="text-2xl" />}
+            title="No scans yet"
+            desc="Run your first URL audit to see results here."
+            action={{ to: '/scanner', label: 'Scan a URL' }}
+          />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-gray-950 border-b border-gray-800 text-gray-400 uppercase text-[11px]">
-                  <th className="py-3 px-4">Target URL</th>
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-4">Score</th>
-                  <th className="py-3 px-4">Risk Level</th>
-                  <th className="py-3 px-4">Findings</th>
-                  <th className="py-3 px-4 text-right">Report</th>
+                <tr className="bg-[#0B111C]">
+                  {['Target URL', 'Date', 'Score', 'Risk', 'Findings', ''].map((h) => (
+                    <th key={h} className="px-5 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-[#4A6480]">
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-800">
-                {scans.slice(0, 5).map((scan) => (
-                  <tr key={scan._id || scan.id} className="hover:bg-gray-800/40">
-                    <td className="py-3 px-4 font-medium text-white max-w-xs truncate">{scan.url}</td>
-                    <td className="py-3 px-4 text-gray-400">{new Date(scan.createdAt).toLocaleDateString()}</td>
-                    <td className="py-3 px-4 font-bold text-cyan-400">{scan.score}/100</td>
-                    <td className="py-3 px-4">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        scan.riskLevel === 'Low' ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' :
-                        scan.riskLevel === 'Medium' ? 'bg-amber-950 text-amber-300 border border-amber-800' :
-                        'bg-rose-950 text-rose-300 border border-rose-800'
+              <tbody>
+                {scans.slice(0, 5).map((scan, idx) => (
+                  <tr
+                    key={scan._id || scan.id}
+                    className={`border-t border-[#1A2535] hover:bg-[#0F1A26] transition-colors ${idx === 0 ? 'border-t-0' : ''}`}
+                  >
+                    <td className="px-5 py-3 text-[12px] font-medium text-[#D8E2EF] max-w-[200px] truncate">
+                      {scan.url}
+                    </td>
+                    <td className="px-5 py-3 text-[11px] text-[#6B7A8D] whitespace-nowrap">
+                      {formatDate(scan.createdAt)}
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className={`text-[12px] font-bold ${
+                        scan.score >= 80 ? 'text-emerald-400' :
+                        scan.score >= 50 ? 'text-amber-400' : 'text-rose-400'
                       }`}>
+                        {scan.score}
+                      </span>
+                      <span className="text-[10px] text-[#4A6480]">/100</span>
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase border ${riskBadge(scan.riskLevel)}`}>
                         {scan.riskLevel}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-gray-300">{scan.findings?.length || 0} items</td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="px-5 py-3 text-[12px] text-[#9AA8BA]">
+                      {scan.findings?.length || 0}
+                    </td>
+                    <td className="px-5 py-3 text-right">
                       <button
                         onClick={() => setSelectedScan(scan)}
-                        className="px-2.5 py-1 bg-cyan-950 hover:bg-cyan-900 border border-cyan-800 text-cyan-300 rounded text-xs"
+                        className="text-[11px] font-medium text-[#9AA8BA] hover:text-cyan-400 transition-colors px-2 py-1 rounded hover:bg-cyan-950/20"
                       >
-                        Audit Report
+                        Report
                       </button>
                     </td>
                   </tr>
@@ -288,7 +333,7 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* Security Report Modal */}
+      {/* ── Report Modal ─────────────────────────────────────────────────── */}
       {selectedScan && (
         <ReportModal scan={selectedScan} onClose={() => setSelectedScan(null)} />
       )}
@@ -296,17 +341,115 @@ export default function Dashboard() {
   );
 }
 
-function MetricCard({ icon, title, value, subtitle, color, bg, border }) {
+// ─── Sub-components ──────────────────────────────────────────────────────────
+
+const accentMap = {
+  cyan:    { val: 'text-cyan-400',    dot: 'bg-cyan-400',    num: 'text-cyan-400' },
+  amber:   { val: 'text-amber-400',   dot: 'bg-amber-400',   num: 'text-amber-400' },
+  rose:    { val: 'text-rose-400',    dot: 'bg-rose-400',    num: 'text-rose-400' },
+  emerald: { val: 'text-emerald-400', dot: 'bg-emerald-400', num: 'text-emerald-400' },
+};
+
+function StatCard({ label, value, sub, accent, icon, elevated }) {
+  const a = accentMap[accent] || accentMap.cyan;
   return (
-    <div className={`p-5 rounded-2xl bg-gray-900 border ${border} shadow-xl flex items-center gap-4`}>
-      <div className={`p-3 rounded-xl ${bg} ${color} text-2xl`}>
+    <div className={`bg-[#101824] rounded-xl p-4 border transition-colors ${
+      elevated
+        ? 'border-rose-800/60 bg-rose-950/10'
+        : 'border-[#1E2D40]'
+    }`}>
+      <div className="flex items-start justify-between mb-3">
+        <p className="text-[11px] font-medium text-[#6B7A8D] leading-tight">{label}</p>
+        <span className={`text-[12px] ${a.val} opacity-60`}>{icon}</span>
+      </div>
+      <p className={`text-2xl font-bold ${a.num} leading-none mb-1`}>{value}</p>
+      <p className="text-[11px] text-[#4A6480]">{sub}</p>
+    </div>
+  );
+}
+
+function ToolCard({ to, icon, title, desc, iconColor, iconBg, badge }) {
+  return (
+    <Link
+      to={to}
+      className="group flex items-start gap-3 p-3.5 rounded-lg border border-[#1A2535] hover:border-[#263244] bg-[#0B111C] hover:bg-[#0F1A26] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500"
+    >
+      <div className={`mt-0.5 flex items-center justify-center w-7 h-7 rounded ${iconBg} ${iconColor} shrink-0 text-[12px]`}>
         {icon}
       </div>
-      <div>
-        <p className="text-xs uppercase font-semibold text-gray-400">{title}</p>
-        <p className="text-2xl font-extrabold text-white mt-0.5">{value}</p>
-        <p className="text-[11px] text-gray-500 mt-0.5">{subtitle}</p>
+      <div className="min-w-0">
+        <div className="flex items-center gap-2 mb-0.5">
+          <h3 className="text-[12px] font-semibold text-[#D8E2EF] group-hover:text-white transition-colors leading-tight">{title}</h3>
+          {badge && (
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-950/60 text-amber-300 border border-amber-800/50 shrink-0">
+              {badge}
+            </span>
+          )}
+        </div>
+        <p className="text-[11px] text-[#6B7A8D] leading-relaxed">{desc}</p>
       </div>
+      <FaArrowRight className="text-[10px] text-[#3A5070] group-hover:text-[#6B7A8D] shrink-0 mt-1 transition-colors" />
+    </Link>
+  );
+}
+
+function StatusRow({ label, value, color }) {
+  const colorMap = {
+    amber:   'text-amber-400',
+    emerald: 'text-emerald-400',
+    cyan:    'text-cyan-400',
+    rose:    'text-rose-400',
+  };
+  return (
+    <div className="flex items-center justify-between">
+      <span className="text-[11px] text-[#6B7A8D]">{label}</span>
+      <span className={`text-[11px] font-semibold ${colorMap[color] || 'text-[#9AA8BA]'}`}>{value}</span>
+    </div>
+  );
+}
+
+function EmptyState({ icon, title, desc, action }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-14 px-6 text-center">
+      <span className="text-[#263244] mb-3">{icon}</span>
+      <p className="text-[13px] font-semibold text-[#6B7A8D] mb-1">{title}</p>
+      <p className="text-[12px] text-[#4A6480] mb-4">{desc}</p>
+      {action && (
+        <Link
+          to={action.to}
+          className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-gray-950 text-[12px] font-semibold rounded transition-colors"
+        >
+          {action.label}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function MetricsSkeleton() {
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {[...Array(4)].map((_, i) => (
+        <div key={i} className="bg-[#101824] border border-[#1E2D40] rounded-xl p-4 animate-pulse">
+          <div className="h-3 w-20 bg-[#1E2D40] rounded mb-4" />
+          <div className="h-7 w-12 bg-[#1E2D40] rounded mb-2" />
+          <div className="h-2.5 w-16 bg-[#1A2535] rounded" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TableSkeleton() {
+  return (
+    <div className="p-5 space-y-3 animate-pulse">
+      {[...Array(4)].map((_, i) => (
+        <div key={i} className="flex gap-4">
+          <div className="h-3 flex-1 bg-[#1E2D40] rounded" />
+          <div className="h-3 w-20 bg-[#1A2535] rounded" />
+          <div className="h-3 w-10 bg-[#1A2535] rounded" />
+        </div>
+      ))}
     </div>
   );
 }

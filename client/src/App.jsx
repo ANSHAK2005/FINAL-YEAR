@@ -43,7 +43,7 @@ function App() {
   return (
     <AuthProvider>
       <Router>
-        <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-gray-950">
+        <div className="min-h-screen flex flex-col font-sans" style={{ backgroundColor: '#080D16', color: '#E8EDF5' }}>
           <Navbar />
           <main className="flex-1">
             <Routes>
